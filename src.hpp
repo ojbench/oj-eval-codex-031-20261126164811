@@ -1,0 +1,87 @@
+#ifndef PYLIST_H
+#define PYLIST_H
+
+#include <cstddef>
+#include <memory>
+#include <ostream>
+#include <type_traits>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+class pylist {
+    using storage = std::vector<pylist>;
+    std::shared_ptr<storage> list_;
+    int integer_ = 0;
+
+public:
+    pylist() : list_(std::make_shared<storage>()) {}
+    pylist(int value) : integer_(value) {}
+    pylist(const pylist &) = default;
+
+    // Copy before releasing storage: the source may be an element of *this.
+    pylist &operator=(pylist other) {
+        list_.swap(other.list_);
+        std::swap(integer_, other.integer_);
+        return *this;
+    }
+
+    operator int() const { return integer_; }
+
+    void append(const pylist &value) { list_->push_back(value); }
+
+    pylist pop() {
+        pylist result = list_->back();
+        list_->pop_back();
+        return result;
+    }
+
+    // An exact index match avoids ambiguity with built-in indexing after int conversion.
+    template <class Index>
+    typename std::enable_if<std::is_integral<Index>::value, pylist &>::type
+    operator[](Index index) {
+        return (*list_)[static_cast<std::size_t>(index)];
+    }
+
+    template <class Index>
+    typename std::enable_if<std::is_integral<Index>::value, const pylist &>::type
+    operator[](Index index) const {
+        return (*list_)[static_cast<std::size_t>(index)];
+    }
+
+    friend std::ostream &operator<<(std::ostream &out, const pylist &value) {
+        if (!value.list_) return out << value.integer_;
+        struct frame {
+            const storage *list;
+            std::size_t next;
+        };
+        std::vector<frame> stack;
+        std::unordered_set<const storage *> active;
+        stack.push_back({value.list_.get(), 0});
+        active.insert(value.list_.get());
+        out << '[';
+        // Only ancestors count as cycles; repeated sibling lists print in full.
+        while (!stack.empty()) {
+            frame &current = stack.back();
+            if (current.next == current.list->size()) {
+                out << ']';
+                active.erase(current.list);
+                stack.pop_back();
+                continue;
+            }
+            if (current.next != 0) out << ", ";
+            const pylist &element = (*current.list)[current.next++];
+            if (!element.list_) {
+                out << element.integer_;
+            } else if (!active.insert(element.list_.get()).second) {
+                out << "[...]";
+            } else {
+                out << '[';
+                stack.push_back({element.list_.get(), 0});
+            }
+        }
+        return out;
+    }
+};
+
+#endif
