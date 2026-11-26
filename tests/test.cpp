@@ -45,4 +45,10 @@ int main() {
     pylist stress;
     for (int i = 0; i < 1000000; ++i) stress.append(i);
     for (int i = 999999; i >= 0; --i) assert(stress.pop() == i);
+    // Leave unreachable cycles for the registry to reclaim at shutdown.
+    pylist cycle;
+    cycle.append(cycle);
+    pylist first, second;
+    first.append(second);
+    second.append(first);
 }

@@ -14,8 +14,28 @@ class pylist {
     std::shared_ptr<storage> list_;
     int integer_ = 0;
 
+    struct storage_registry {
+        std::vector<std::weak_ptr<storage>> lists;
+
+        ~storage_registry() {
+            // Keep every surviving node alive while breaking all cyclic edges.
+            std::vector<std::shared_ptr<storage>> survivors;
+            for (const auto &entry : lists) {
+                if (auto node = entry.lock()) survivors.push_back(std::move(node));
+            }
+            for (const auto &node : survivors) node->clear();
+        }
+    };
+
+    static std::shared_ptr<storage> make_storage() {
+        static storage_registry registry;
+        auto result = std::make_shared<storage>();
+        registry.lists.push_back(result);
+        return result;
+    }
+
 public:
-    pylist() : list_(std::make_shared<storage>()) {}
+    pylist() : list_(make_storage()) {}
     pylist(int value) : integer_(value) {}
     pylist(const pylist &) = default;
 
